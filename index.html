@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GenAI Knowledge Assistant</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🤖 GenAI Knowledge Assistant</h1>
+            <p class="subtitle">Ask questions about GenAI, LLMs, Embeddings, and RAG</p>
+        </header>
+
+        <div class="main-content">
+            <div class="query-section">
+                <form id="queryForm">
+                    <div class="input-group">
+                        <input
+                            type="text"
+                            id="questionInput"
+                            placeholder="Ask a question about GenAI, LLMs, embeddings, or RAG..."
+                            required
+                            autocomplete="off"
+                        >
+                        <button type="submit" id="submitBtn">Ask</button>
+                    </div>
+                </form>
+                <div id="loadingSpinner" class="hidden">
+                    <div class="spinner"></div>
+                    <p>Processing your question...</p>
+                </div>
+            </div>
+
+            <div id="resultsContainer" class="results-container hidden">
+                <!-- Question Display -->
+                <div class="section question-section">
+                    <h2>📝 Your Question</h2>
+                    <p id="displayedQuestion" class="question-text"></p>
+                </div>
+
+                <!-- Retrieved Context -->
+                <div class="section context-section">
+                    <h2>📚 Retrieved Context (from ChromaDB)</h2>
+                    <div id="contextList" class="context-list"></div>
+                    <p class="hint">This context is retrieved using semantic similarity and passed to the LLM for generating the answer.</p>
+                </div>
+
+                <!-- LLM Response -->
+                <div class="section response-section">
+                    <h2>✨ Assistant Response</h2>
+                    <div id="responseText" class="response-text"></div>
+                </div>
+
+                <!-- Error Display -->
+                <div id="errorContainer" class="error-container hidden">
+                    <h2>⚠️ Error</h2>
+                    <p id="errorMessage"></p>
+                </div>
+            </div>
+
+            <!-- Sample Questions -->
+            <div class="samples-section">
+                <h3>💡 Sample Questions to Try</h3>
+                <div class="sample-buttons">
+                    <button class="sample-btn" onclick="setSampleQuestion('What is the role of embeddings in GenAI?')">Embeddings</button>
+                    <button class="sample-btn" onclick="setSampleQuestion('Explain RAG and how it works')">RAG Explained</button>
+                    <button class="sample-btn" onclick="setSampleQuestion('What is a vector database?')">Vector Databases</button>
+                    <button class="sample-btn" onclick="setSampleQuestion('How do transformers work?')">Transformers</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const queryForm = document.getElementById('queryForm');
+        const questionInput = document.getElementById('questionInput');
+        const submitBtn = document.getElementById('submitBtn');
+        const loadingSpinner = document.getElementById('loadingSpinner');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const errorContainer = document.getElementById('errorContainer');
+
+        queryForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const question = questionInput.value.trim();
+
+            if (!question) {
+                alert('Please enter a question');
+                return;
+            }
+
+            await submitQuestion(question);
+        });
+
+        async function submitQuestion(question) {
+            submitBtn.disabled = true;
+            submitBtn.textContent = 'Asking...';
+            loadingSpinner.classList.remove('hidden');
+            resultsContainer.classList.add('hidden');
+            errorContainer.classList.add('hidden');
+
+            try {
+                const response = await fetch('/ask', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ question: question })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    displayResults(data);
+                } else {
+                    displayError(data.error || 'An error occurred');
+                }
+            } catch (error) {
+                displayError(`Network error: ${error.message}`);
+            } finally {
+                submitBtn.disabled = false;
+                submitBtn.textContent = 'Ask';
+                loadingSpinner.classList.add('hidden');
+            }
+        }
+
+        function displayResults(data) {
+            document.getElementById('displayedQuestion').textContent = data.question;
+
+            const contextList = document.getElementById('contextList');
+            contextList.innerHTML = '';
+
+            if (data.context && data.context.length > 0) {
+                data.context.forEach((item, index) => {
+                    const contextDiv = document.createElement('div');
+                    contextDiv.className = 'context-item';
+                    contextDiv.innerHTML = `
+                        <div class="context-header">
+                            <h4>${item.title}</h4>
+                            <span class="similarity-badge">
+                                Similarity: ${(item.similarity * 100).toFixed(1)}%
+                            </span>
+                        </div>
+                        <p>${item.content}</p>
+                        <small class="distance-info">Distance: ${item.distance}</small>
+                    `;
+                    contextList.appendChild(contextDiv);
+                });
+            } else {
+                contextList.innerHTML = '<p class="no-results">No relevant context found</p>';
+            }
+
+            document.getElementById('responseText').textContent = data.answer || 'No response generated';
+
+            resultsContainer.classList.remove('hidden');
+        }
+
+        function displayError(error) {
+            document.getElementById('errorMessage').textContent = error;
+            errorContainer.classList.remove('hidden');
+        }
+
+        function setSampleQuestion(question) {
+            questionInput.value = question;
+            questionInput.focus();
+        }
+    </script>
+</body>
+</html>
